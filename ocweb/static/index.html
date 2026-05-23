@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenClaw Web Manager</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f1419; color: #e7e9ea; min-height: 100vh; }
+#app { display: flex; height: 100vh; }
+/* 侧边栏 */
+.sidebar { width: 240px; background: #1c2732; padding: 20px 0; border-right: 1px solid #2f3e4d; display: flex; flex-direction: column; }
+.sidebar .logo { padding: 0 20px 24px; font-size: 18px; font-weight: 700; color: #1d9bf0; border-bottom: 1px solid #2f3e4d; display: flex; align-items: center; gap: 8px; }
+.sidebar nav { padding: 12px 0; flex: 1; }
+.sidebar nav a { display: flex; align-items: center; gap: 12px; padding: 12px 20px; color: #8b98a5; text-decoration: none; font-size: 15px; transition: all .15s; cursor: pointer; }
+.sidebar nav a:hover, .sidebar nav a.active { background: #1d2c3d; color: #1d9bf0; border-right: 3px solid #1d9bf0; }
+.sidebar nav a .icon { font-size: 18px; width: 24px; text-align: center; }
+.sidebar .status { padding: 16px 20px; border-top: 1px solid #2f3e4d; }
+.sidebar .status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; }
+.sidebar .status .dot.on { background: #00b894; }
+.sidebar .status .dot.off { background: #e74c3c; }
+/* 主内容 */
+.main { flex: 1; overflow-y: auto; padding: 32px 40px; }
+.main h1 { font-size: 24px; margin-bottom: 24px; font-weight: 700; border-bottom: 1px solid #2f3e4d; padding-bottom: 16px; }
+.page { display: none; }
+.page.active { display: block; }
+/* 卡片 */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.card { background: #1c2732; border: 1px solid #2f3e4d; border-radius: 12px; padding: 20px; }
+.card .label { font-size: 13px; color: #8b98a5; margin-bottom: 8px; }
+.card .value { font-size: 24px; font-weight: 700; color: #e7e9ea; }
+.card .value.green { color: #00b894; }
+.card .value.red { color: #e74c3c; }
+.card .value.blue { color: #1d9bf0; }
+/* 表格 */
+table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid #2f3e4d; font-size: 14px; }
+th { color: #8b98a5; font-weight: 600; }
+tr:hover { background: #1d2c3d; }
+/* 按钮 */
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; font-size: 14px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; transition: all .15s; color: #fff; }
+.btn-primary { background: #1d9bf0; }
+.btn-primary:hover { background: #1a8cd8; }
+.btn-success { background: #00b894; }
+.btn-success:hover { background: #00a381; }
+.btn-danger { background: #e74c3c; }
+.btn-danger:hover { background: #c0392b; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+.btn-group { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+/* inputs */
+.input-group { display: flex; gap: 8px; margin: 12px 0; }
+input, select { background: #0f1419; border: 1px solid #2f3e4d; color: #e7e9ea; padding: 10px 14px; border-radius: 8px; font-size: 14px; width: 100%; }
+input:focus { border-color: #1d9bf0; outline: none; }
+select { width: auto; }
+/* 标签 */
+.tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; margin-right: 4px; }
+.tag-ok { background: #00b89433; color: #00b894; }
+.tag-warn { background: #f39c1233; color: #f39c12; }
+.tag-error { background: #e74c3c33; color: #e74c3c; }
+.tag-reasoning { background: #9b59b633; color: #9b59b6; }
+/* toast */
+.toast { position: fixed; top: 20px; right: 20px; padding: 14px 20px; border-radius: 10px; font-size: 14px; z-index: 9999; animation: slideIn .3s; max-width: 400px; }
+.toast-success { background: #00b894; color: #fff; }
+.toast-error { background: #e74c3c; color: #fff; }
+.toast-info { background: #1d9bf0; color: #fff; }
+@keyframes slideIn { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: translateX(0); } }
+/* editor */
+.config-editor { width: 100%; min-height: 400px; background: #0f1419; border: 1px solid #2f3e4d; color: #e7e9ea; padding: 16px; border-radius: 8px; font-family: 'Monaco', 'Menlo', monospace; font-size: 13px; resize: vertical; }
+/* log view */
+.log-view { background: #0f1419; border: 1px solid #2f3e4d; border-radius: 8px; padding: 16px; font-family: monospace; font-size: 13px; max-height: 400px; overflow-y: auto; white-space: pre-wrap; color: #8b98a5; }
+.provider-section { margin: 20px 0; }
+.provider-section h3 { font-size: 16px; margin-bottom: 12px; color: #1d9bf0; }
+.model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.model-item { background: #0f1419; border: 1px solid #2f3e4d; border-radius: 8px; padding: 12px; cursor: pointer; transition: all .15s; }
+.model-item:hover { border-color: #1d9bf0; }
+.model-item .mid { font-size: 14px; font-weight: 600; color: #e7e9ea; word-break: break-all; }
+.model-item .meta { font-size: 12px; color: #8b98a5; margin-top: 6px; }
+.model-item.selected { border-color: #00b894; background: #00b89411; }
+/* responsive */  @media (max-width: 768px) { #app { flex-direction: column; } .sidebar { width: 100%; flex-direction: row; padding: 8px; } .sidebar nav { display: flex; overflow-x: auto; } .sidebar nav a { padding: 8px 12px; font-size: 13px; } .main { padding: 16px; } }
+</style>
+</head>
+<body>
+    <div id="app">
+        <!-- 侧边栏 -->
+        <div class="sidebar">
+            <div class="logo">🐉 OpenClaw Manager</div>
+            <nav>
+                <a class="active" data-page="dashboard"><span class="icon">📊</span> 状态监控</a>
+                <a data-page="models"><span class="icon">🧠</span> 模型管理</a>
+                <a data-page="test"><span class="icon">🔬</span> 模型测试</a>
+                <a data-page="config"><span class="icon">⚙️</span> 配置编辑</a>
+                <a data-page="backup"><span class="icon">💾</span> 备份管理</a>
+            </nav>
+            <div class="status" id="gw-status">
+                <span class="dot" id="gw-dot" title="Gateway 状态"></span>
+                <span id="gw-text">检测中...</span>
+            </div>
+        </div>
+        <!-- 主内容 -->
+        <div class="main" id="main-content"></div>
+    </div>
+    <div id="toast-container"></div>
+    
+    <!-- 模态框 -->
+    <div id="modal-overlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.7);z-index:9998;justify-content:center;align-items:center;">
+      <div id="modal-content" style="background:#1c2732;border:1px solid #2f3e4d;border-radius:12px;padding:24px;max-width:500px;width:90%;max-height:80vh;overflow-y:auto;"></div>
+    </div>
+
+    <script>
+        // ==================== Router ====================
+        const API = '';
+        let currentPage = 'dashboard';
+
+        async function api(path, opts = {}) {
+            const url = `${API}/api${path}`;
+            const res = await fetch(url, {
+                headers: { 'Content-Type': 'application/json' },
+                ...opts
+            });
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.detail || `HTTP ${res.status}`);
+            }
+            return res.json();
+        }
+
+        function showPage(name) {
+            currentPage = name;
+            document.querySelectorAll('.sidebar nav a').forEach(a => a.classList.remove('active'));
+            document.querySelector(`[data-page="${name}"]`)?.classList.add('active');
+            const main = document.getElementById('main-content');
+            switch (name) {
+                case 'dashboard': renderDashboard(main); break;
+                case 'models': renderModels(main); break;
+                case 'test': renderTest(main); break;
+                case 'config': renderConfig(main); break;
+                case 'backup': renderBackup(main); break;
+            }
+        }
+
+        document.querySelectorAll('.sidebar nav a').forEach(a => {
+            a.addEventListener('click', () => showPage(a.dataset.page));
+        });
+
+        function toast(msg, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const div = document.createElement('div');
+            div.className = `toast toast-${type}`;
+            div.textContent = msg;
+            container.appendChild(div);
+            setTimeout(() => div.remove(), 3000);
+        }
+
+        // Gateway 状态轮询
+        async function checkGateway() {
+            try {
+                const s = await api('/gateway/status');
+                const dot = document.getElementById('gw-dot');
+                const text = document.getElementById('gw-text');
+                if (s.gateway.running) {
+                    dot.className = 'dot on';
+                    text.textContent = 'Gateway 运行中';
+                } else {
+                    dot.className = 'dot off';
+                    text.textContent = 'Gateway 未运行';
+                }
+            } catch { }
+        }
+        setInterval(checkGateway, 10000);
+        checkGateway();
+
+        // ==================== Dashboard ====================
+        async function renderDashboard(main) {
+            main.innerHTML = '<h1>📊 系统状态</h1><div class="cards" id="cards">加载中...</div>';
+            try {
+                const s = await api('/gateway/status');
+                const gw = s.gateway;
+                const gwc = gw.running ? 'green' : 'red';
+                main.innerHTML = `
+          <h1>📊 系统状态</h1>
+          <div class="cards">
+            <div class="card"><div class="label">Gateway 状态</div><div class="value ${gwc}">${gw.running ? '运行中' : '已停止'}</div></div>
+            <div class="card"><div class="label">主模型</div><div class="value blue" style="font-size:16px">${s.primary_model}</div></div>
+            <div class="card"><div class="label">Provider</div><div class="value" style="font-size:16px">${Object.entries(s.providers).map(([k,v])=>`${k} (${v})`).join(', ')}</div></div>
+            <div class="card"><div class="label">磁盘使用</div><div class="value blue">${s.disk.used_gb}G/${s.disk.total_gb}G (${s.disk.pct}%)</div></div>
+            <div class="card"><div class="label">配置大小</div><div class="value">${(s.config_size/1024).toFixed(1)}KB</div></div>
+            <div class="card"><div class="label">OpenClaw 版本</div><div class="value" style="font-size:16px">${s.version}</div></div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" onclick="restartGateway()">🔄 重启 Gateway</button>
+            <button class="btn btn-success" onclick="refreshPage()">🔃 刷新</button>
+          </div>
+          ${gw.running ? `<p style="margin-top:16px;color:#8b98a5">${gw.listen}</p>` : ''}
+          ${s.fallbacks.length ? `
+            <h3 style="margin-top:24px">备用模型链</h3>
+            <table><thead><tr><th>序号</th><th>模型 ID</th></tr></thead><tbody>
+            ${s.fallbacks.map((f,i)=>`<tr><td>${i+1}</td><td>${f}</td></tr>`).join('')}
+            </tbody></table>` : ''}
+        `;
+            } catch (e) {
+                main.innerHTML = `<h1>📊 系统状态</h1><div class="card"><div class="value red">无法连接</div><p style="color:#8b98a5">${e.message}</p></div>`;
+            }
+        }
+
+        async function restartGateway() {
+            try {
+                toast('正在重启 Gateway...', 'info');
+                await api('/gateway/restart', { method: 'POST' });
+                toast('Gateway 已重启', 'success');
+                setTimeout(showPage, 1000, 'dashboard');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+        function refreshPage() { showPage(currentPage); }
+
+        // ==================== 模型管理 ====================
+        async function renderModels(main) {
+            main.innerHTML = '<h1>🧠 模型管理</h1><p style="color:#8b98a5">加载中...</p>';
+            try {
+                const [current, all] = await Promise.all([
+                    api('/models/current'),
+                    api('/models/all')
+                ]);
+                let html = `<h1>🧠 模型管理</h1>
+        <div class="cards">
+          <div class="card"><div class="label">当前主模型</div><div class="value blue" style="font-size:16px">${current.primary}</div></div>
+          <div class="card"><div class="label">备用模型</div><div class="value" style="font-size:14px">${current.fallbacks.length ? current.fallbacks.join('<br>') : '无'}</div></div>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="switchPrimary()">🔄 切换主模型</button>
+          <button class="btn btn-success" onclick="editFallbacks()">✏️ 修改备用模型</button>
+          <button class="btn" style="background:#6c5ce7" onclick="showAddProvider()">➕ 添加供应商</button>
+          <button class="btn btn-danger" onclick="showRemoveProvider('${Object.keys(all).join(',')}')">🗑️ 删除供应商</button>
+        </div>`;
+
+                for (const [pname, pdata] of Object.entries(all)) {
+                _allProviders = all;
+                    html += `<div class="provider-section">
+            <h3>📦 ${pname} (${pdata.count} 个模型) <span style="font-size:11px;cursor:pointer;color:#00b894;font-weight:normal" onclick="event.stopPropagation();showAddModel(&#039;${pname}&#039;)">+添加</span> <span style="font-size:11px;cursor:pointer;color:#e74c3c;font-weight:normal" onclick="event.stopPropagation();doRemoveProvider(&#039;${pname}&#039;)">删除</span></h3>
+            <div class="model-grid">`;
+                    for (const m of pdata.models.slice(0, 30)) {
+                        const isPrimary = `${pname}/${m.id}` === current.primary;
+                        const isFallback = current.fallbacks.includes(`${pname}/${m.id}`);
+                        const tags = [];
+                        if (m.reasoning) tags.push('<span class="tag tag-reasoning">🧠推理</span>');
+                        if (current.fallbacks.includes(`${pname}/${m.id}`)) tags.push('<span class="tag tag-ok">备用</span>');
+                        const cw = m.contextWindow ? `${Math.floor(m.contextWindow / 1000)}k` : '?';
+                        html += `<div class="model-item${isPrimary ? ' selected' : ''}" onclick="selectModel('${pname}', '${m.id}', ${isPrimary}, ${isFallback})" title="上下文: ${cw}, maxTokens: ${m.maxTokens}">
+              <div class="mid">${m.id}</div>
+              <div class="meta">${tags.join(' ')} CW:${cw} ${m.input_cost ? '$' + m.input_cost : ''}</div>
+            </div>`;
+                    }
+                    html += `</div></div>`;
+                }
+                main.innerHTML = html;
+            } catch (e) {
+                main.innerHTML = `<h1>🧠 模型管理</h1><div class="value red">加载失败: ${e.message}</div>`;
+            }
+        }
+
+        async function switchPrimary() {
+            const id = prompt('请输入新主模型 ID（如 nvidia/minimaxai/minimax-m2.7）');
+            if (!id) return;
+            try {
+                await api(`/models/switch?primary=${encodeURIComponent(id)}`, { method: 'POST' });
+                toast(`主模型已切换为 ${id}`, 'success');
+                setTimeout(showPage, 500, 'models');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function editFallbacks() {
+            const fb = prompt('请输入备用模型列表（逗号分隔）：\n例: deepseek/deepseek-v4-pro, nvidia/qwen/qwen3-next-80b-a3b-instruct');
+            if (fb === null) return;
+            try {
+                const current = await api('/models/current');
+                await api(`/models/switch?primary=${encodeURIComponent(current.primary)}&fallbacks=${encodeURIComponent(fb)}`, { method: 'POST' });
+                toast('备用模型已更新', 'success');
+                setTimeout(showPage, 500, 'models');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function selectModel(pname, mid, isPrimary, isFallback) {
+            const fullId = pname + '/' + mid;
+            if (isPrimary) {
+                modal('<h3 style="margin-bottom:16px;color:#1d9bf0">&#128269; ' + fullId + '</h3>'
+                    + '<p style="color:#00b894;margin-bottom:12px;font-weight:bold">&#9989; 当前主模型</p>'
+                    + '<button class="btn btn-danger" style="width:100%;margin-bottom:8px" onclick="closeModal();deleteModel(\'' + pname + '\',\'' + mid + '\')">&#128465; 删除该模型</button>'
+                    + '<button class="btn" style="width:100%;background:#2f3e4d" onclick="closeModal()">&#10060; 取消</button>');
+            } else if (isFallback) {
+                modal('<h3 style="margin-bottom:16px;color:#1d9bf0">&#128269; ' + fullId + '</h3>'
+                    + '<p style="color:#f39c12;margin-bottom:12px;font-weight:bold">&#9888; 备用模型</p>'
+                    + '<div class="btn-group" style="flex-direction:column;gap:8px">'
+                    + '<button class="btn btn-primary" style="width:100%" onclick="closeModal();switchPrimaryById(\'' + fullId + '\')">&#128260; 切换为主模型</button>'
+                    + '<button class="btn" style="width:100%;background:#2f3e4d" onclick="closeModal();removeFallback(\'' + fullId + '\')">&#10134; 从备用链移除</button>'
+                    + '<button class="btn btn-danger" style="width:100%" onclick="closeModal();deleteModel(\'' + pname + '\',\'' + mid + '\')">&#128465; 删除该模型</button>'
+                    + '<button class="btn" style="width:100%;background:#2f3e4d" onclick="closeModal()">&#10060; 取消</button>'
+                    + '</div>');
+            } else {
+                modal('<h3 style="margin-bottom:16px;color:#1d9bf0">&#128269; ' + fullId + '</h3>'
+                    + '<p style="color:#8b98a5;margin-bottom:12px;font-size:13px">&#8505; 未在当前模型链中</p>'
+                    + '<div class="btn-group" style="flex-direction:column;gap:8px">'
+                    + '<button class="btn btn-primary" style="width:100%" onclick="closeModal();switchPrimaryById(\'' + fullId + '\')">&#128260; 切换为主模型</button>'
+                    + '<button class="btn btn-success" style="width:100%" onclick="closeModal();addToFallbacks(\'' + fullId + '\')">&#10133; 添加到备用链</button>'
+                    + '<button class="btn btn-danger" style="width:100%" onclick="closeModal();deleteModel(\'' + pname + '\',\'' + mid + '\')">&#128465; 删除该模型</button>'
+                    + '<button class="btn" style="width:100%;background:#2f3e4d" onclick="closeModal()">&#10060; 取消</button>'
+                    + '</div>');
+            }
+        }
+
+        async function switchPrimaryById(id) {
+            try {
+                await api('/models/switch?primary=' + encodeURIComponent(id), { method: 'POST' });
+                toast('主模型已切换为 ' + id, 'success');
+                setTimeout(function(){ showPage('models'); }, 500);
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function deleteModel(pname, mid) {
+            if (!confirm('确定删除模型 "' + pname + '/' + mid + '"？')) return;
+            try {
+                await fetch('/api/models/remove', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ provider_name: pname, model_id: mid })
+                });
+                toast('模型 ' + mid + ' 已删除', 'success');
+                showPage('models');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function addToFallbacks(id) {
+            const current = await api('/models/current');
+            const fb = [...(current.fallbacks || []), id];
+            await api('/models/switch?primary=' + encodeURIComponent(current.primary) + '&fallbacks=' + encodeURIComponent(fb.join(',')), { method: 'POST' });
+            toast('已添加到备用链: ' + id, 'success');
+            showPage('models');
+        }
+
+        async function removeFallback(id) {
+            const current = await api('/models/current');
+            const fb = (current.fallbacks || []).filter(function(f){ return f !== id; });
+            await api('/models/switch?primary=' + encodeURIComponent(current.primary) + '&fallbacks=' + encodeURIComponent(fb.join(',')), { method: 'POST' });
+            toast('已从备用链移除: ' + id, 'success');
+            showPage('models');
+        }
+
+        // ========== 添加/删除 Provider & 模型 ==========
+        let _allProviders = {};
+
+        function modal(html) {
+            document.getElementById('modal-content').innerHTML = html;
+            document.getElementById('modal-overlay').style.display = 'flex';
+        }
+        function closeModal() {
+            document.getElementById('modal-overlay').style.display = 'none';
+        }
+        document.addEventListener('click', e => { if (e.target.id === 'modal-overlay') closeModal(); });
+
+        function showAddProvider() {
+            modal(`
+              <h3 style="margin-bottom:16px;color:#1d9bf0">➕ 添加模型供应商</h3>
+              <div style="margin:8px 0"><label>供应商名称</label><input id="add-provider-name" placeholder="如 myprovider"></div>
+              <div style="margin:8px 0"><label>Base URL</label><input id="add-provider-url" placeholder="https://api.example.com/v1"></div>
+              <div style="margin:8px 0"><label>API Key</label><input id="add-provider-key" type="password" placeholder="sk-..."></div>
+              <div style="margin:8px 0"><label>API 类型</label><select id="add-provider-api"><option>openai-completions</option><option>openai-responses</option><option>anthropic</option></select></div>
+              <hr style="border-color:#2f3e4d;margin:16px 0">
+              <h4 style="margin-bottom:8px;color:#8b98a5">同时添加模型（可选）</h4>
+              <div style="margin:8px 0"><label>模型 ID</label><input id="add-model-id" placeholder="如 gpt-4o"></div>
+              <div style="display:flex;gap:8px;margin:8px 0">
+                <div style="flex:1"><label>上下文窗口</label><input id="add-model-cw" type="number" placeholder="128000" value="128000"></div>
+                <div style="flex:1"><label>Max Tokens</label><input id="add-model-mt" type="number" placeholder="16384" value="16384"></div>
+              </div>
+              <div style="margin:8px 0"><label><input type="checkbox" id="add-model-reasoning"> 支持推理</label></div>
+              <div class="btn-group" style="justify-content:flex-end">
+                <button class="btn" style="background:#2f3e4d" onclick="closeModal()">取消</button>
+                <button class="btn btn-primary" onclick="doAddProvider()">确认添加</button>
+              </div>
+            `);
+        }
+
+        async function doAddProvider() {
+            const pname = document.getElementById('add-provider-name').value.trim();
+            if (!pname) { toast('请输入供应商名称', 'error'); return; }
+            const body = {
+                provider_name: pname,
+                baseUrl: document.getElementById('add-provider-url').value.trim(),
+                apiKey: document.getElementById('add-provider-key').value.trim(),
+                api: document.getElementById('add-provider-api').value,
+            };
+            // 如果有模型
+            const mid = document.getElementById('add-model-id').value.trim();
+            if (mid) {
+                body.model = {
+                    id: mid,
+                    name: mid,
+                    reasoning: document.getElementById('add-model-reasoning').checked,
+                    contextWindow: parseInt(document.getElementById('add-model-cw').value) || 128000,
+                    maxTokens: parseInt(document.getElementById('add-model-mt').value) || 16384,
+                    input: ["text"],
+                    cost: {},
+                    api: body.api,
+                };
+            }
+            try {
+                await fetch('/api/models/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+                toast(`已添加 Provider: ${pname}`, 'success');
+                closeModal();
+                showPage('models');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        function showRemoveProvider(plist) {
+            const providers = plist ? plist.split(',') : Object.keys(_allProviders);
+            const opts = providers.map(p => `<option value="${p}">${p}</option>`).join('');
+            modal(`
+              <h3 style="margin-bottom:16px;color:#e74c3c">🗑️ 删除供应商</h3>
+              <p style="color:#8b98a5;margin-bottom:12px">删除整个 Provider 将同时删除其下所有模型</p>
+              <select id="del-provider-select" style="width:100%;margin:8px 0">${opts}</select>
+              <div style="margin:12px 0;color:#8b98a5">或输入单个模型 ID 仅删除模型：</div>
+              <input id="del-model-id" placeholder="模型 ID (仅删除模型)">
+              <div class="btn-group" style="justify-content:flex-end;margin-top:16px">
+                <button class="btn" style="background:#2f3e4d" onclick="closeModal()">取消</button>
+                <button class="btn btn-danger" onclick="doRemove()">确认删除</button>
+              </div>
+            `);
+        }
+
+        async function doRemove() {
+            const pname = document.getElementById('del-provider-select')?.value;
+            const mid = document.getElementById('del-model-id')?.value.trim();
+            try {
+                await fetch('/api/models/remove', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ provider_name: pname, model_id: mid || undefined })
+                });
+                toast(`${mid ? '模型 ' + mid : 'Provider ' + pname} 已删除`, 'success');
+                closeModal();
+                showPage('models');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        function showAddModel(pname) {
+            modal(`
+              <h3 style="margin-bottom:16px;color:#00b894">➕ 向 ${pname} 添加模型</h3>
+              <div style="margin:8px 0"><label>模型 ID</label><input id="addm-id" placeholder="如 gpt-4o"></div>
+              <div style="margin:8px 0"><label>模型名称</label><input id="addm-name" placeholder="展示名称"></div>
+              <div style="display:flex;gap:8px;margin:8px 0">
+                <div style="flex:1"><label>上下文窗口</label><input id="addm-cw" type="number" value="128000"></div>
+                <div style="flex:1"><label>Max Tokens</label><input id="addm-mt" type="number" value="16384"></div>
+              </div>
+              <div style="margin:8px 0"><label>输入单价(\$)</label><input id="addm-ic" type="number" step="0.01" value="0"></div>
+              <div style="margin:8px 0"><label>输出单价(\$)</label><input id="addm-oc" type="number" step="0.01" value="0"></div>
+              <div style="margin:8px 0"><label><input type="checkbox" id="addm-reason"> 支持推理 🧠</label></div>
+              <div class="btn-group" style="justify-content:flex-end">
+                <button class="btn" style="background:#2f3e4d" onclick="closeModal()">取消</button>
+                <button class="btn btn-success" onclick="doAddModel('${pname}')">确认添加</button>
+              </div>
+            `);
+        }
+
+        async function doAddModel(pname) {
+            const mid = document.getElementById('addm-id').value.trim();
+            if (!mid) { toast('请输入模型 ID', 'error'); return; }
+            const body = {
+                provider_name: pname,
+                model: {
+                    id: mid,
+                    name: document.getElementById('addm-name').value.trim() || mid,
+                    reasoning: document.getElementById('addm-reason').checked,
+                    contextWindow: parseInt(document.getElementById('addm-cw').value) || 128000,
+                    maxTokens: parseInt(document.getElementById('addm-mt').value) || 16384,
+                    input: ["text"],
+                    cost: { input: parseFloat(document.getElementById('addm-ic').value) || 0, output: parseFloat(document.getElementById('addm-oc').value) || 0 },
+                }
+            };
+            try {
+                await fetch('/api/models/add', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+                toast(`已向 ${pname} 添加模型: ${mid}`, 'success');
+                closeModal();
+                showPage('models');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function doRemoveProvider(pname) {
+            if (!confirm(`⚠️ 确认删除整个 Provider "${pname}" 及其所有模型？此操作不可撤销。`)) return;
+            try {
+                await fetch('/api/models/remove', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ provider_name: pname })
+                });
+                toast(`Provider ${pname} 已删除`, 'success');
+                showPage('models');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        // ==================== 模型测试 ====================
+        async function renderTest(main) {
+            main.innerHTML = `
+        <h1>🔬 模型测试</h1>
+        <div class="btn-group">
+          <button class="btn btn-primary" onclick="testConnectivity()">🌐 测试所有 Provider 连通性</button>
+          <button class="btn btn-success" onclick="testPrimaryLatency()">⚡ 测试主模型延迟</button>
+          <button class="btn btn-primary" onclick="testSingleModel()">💬 测试指定模型响应</button>
+        </div>
+        <div id="test-result" style="margin-top:20px"></div>`;
+        }
+
+        async function testConnectivity() {
+            const res = document.getElementById('test-result');
+            res.innerHTML = '<p style="color:#8b98a5">测试中...</p>';
+            try {
+                const data = await api('/models/test/connectivity');
+                let html = '<table><thead><tr><th>Provider</th><th>状态</th><th>延迟</th><th>可用模型</th></tr></thead><tbody>';
+                for (const r of data.results) {
+                    const statusTag = r.status === 'ok' ? '<span class="tag tag-ok">正常</span>' :
+                        r.status === 'skip' ? '<span class="tag tag-warn">跳过</span>' :
+                            '<span class="tag tag-error">错误</span>';
+                    html += `<tr><td>${r.provider}</td><td>${statusTag}</td><td>${r.latency_ms || '-'}${r.latency_ms ? 'ms' : ''}</td><td>${r.models || r.msg || ''}</td></tr>`;
+                }
+                html += '</tbody></table>';
+                res.innerHTML = html;
+            } catch (e) { res.innerHTML = `<div class="value red">失败: ${e.message}</div>`; }
+        }
+
+        async function testPrimaryLatency() {
+            const res = document.getElementById('test-result');
+            res.innerHTML = '<p style="color:#8b98a5">测试中...</p>';
+            try {
+                const current = await api('/models/current');
+                if (!current.primary) { res.innerHTML = '<div class="value red">未设置主模型</div>'; return; }
+                const data = await api(`/models/test/latency?model_id=${encodeURIComponent(current.primary)}`);
+                if (!data.ok) {
+                    res.innerHTML = `<div class="value red">测试失败: ${data.error}</div>`;
+                    return;
+                }
+                res.innerHTML = `
+          <div class="card">
+            <div class="label">模型: ${data.model}</div>
+            ${data.rounds.map((t, i) => `<div>第${i + 1}轮: <b>${t}ms</b></div>`).join('')}
+            <div style="margin-top:12px;font-size:18px">📊 平均: <span class="value blue">${data.avg_ms}ms</span> | 最快: ${data.min_ms}ms | 最慢: ${data.max_ms}ms</div>
+          </div>`;
+            } catch (e) { res.innerHTML = `<div class="value red">失败: ${e.message}</div>`; }
+        }
+
+        async function testSingleModel() {
+            const res = document.getElementById('test-result');
+            const id = prompt('输入模型 ID（如 deepseek/deepseek-v4-flash）：');
+            if (!id) return;
+            res.innerHTML = '<p style="color:#8b98a5">测试中...</p>';
+            try {
+                const data = await api(`/models/test/response?model_id=${encodeURIComponent(id)}`);
+                if (!data.ok) {
+                    res.innerHTML = `<div class="value red">请求失败: ${data.error}</div>`;
+                    return;
+                }
+                res.innerHTML = `
+          <div class="card">
+            <div class="label">模型: ${id}</div>
+            <div>响应: <b>${data.reply}</b></div>
+            <div>延迟: <b class="blue">${data.latency_ms}ms</b></div>
+            <div>Token: 输入 ${data.input_tokens}, 输出 ${data.output_tokens}</div>
+          </div>`;
+            } catch (e) { res.innerHTML = `<div class="value red">失败: ${e.message}</div>`; }
+        }
+
+        // ==================== 配置编辑 ====================
+        async function renderConfig(main) {
+            main.innerHTML = '<h1>⚙️ 配置编辑</h1><p style="color:#8b98a5">加载中...</p>';
+            try {
+                const cfg = await api('/config/get');
+                const pretty = JSON.stringify(cfg, null, 2);
+                main.innerHTML = `
+          <h1>⚙️ 配置编辑</h1>
+          <div class="btn-group">
+            <button class="btn btn-primary" onclick="saveConfig()">💾 保存配置</button>
+            <button class="btn" style="background:#2f3e4d" onclick="reloadConfig()">🔃 重新加载</button>
+          </div>
+          <textarea class="config-editor" id="config-editor" spellcheck="false">${pretty}</textarea>
+          <p style="margin-top:12px;color:#8b98a5;font-size:13px">
+            ⚠️ 直接编辑 JSON 配置，保存后自动热加载。修改前建议先备份。
+          </p>`;
+            } catch (e) {
+                main.innerHTML = `<h1>⚙️ 配置编辑</h1><div class="value red">加载失败: ${e.message}</div>`;
+            }
+        }
+
+        async function saveConfig() {
+            const text = document.getElementById('config-editor').value;
+            try {
+                // 直接写文件（通过 set API）
+                // 简化版：整个配置 JSON 替换
+                const res = await fetch('/api/config/save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: text
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    toast('配置已保存 ✅', 'success');
+                } else {
+                    toast('保存失败: ' + (data.error || '未知错误'), 'error');
+                }
+            } catch (e) {
+                toast('格式错误: ' + e.message, 'error');
+            }
+        }
+
+        function reloadConfig() { showPage('config'); }
+
+        // ==================== 备份管理 ====================
+        async function renderBackup(main) {
+            main.innerHTML = '<h1>💾 备份管理</h1><div class="btn-group"><button class="btn btn-primary" onclick="createBackup()">➕ 创建新备份</button></div><div id="backup-list" style="margin-top:20px"><p style="color:#8b98a5">加载中...</p></div>';
+            await loadBackups();
+        }
+
+        async function loadBackups() {
+            const el = document.getElementById('backup-list');
+            try {
+                const list = await api('/backup/list');
+                if (!list.length) { el.innerHTML = '<p style="color:#8b98a5">暂无备份</p>'; return; }
+                let html = '<table><thead><tr><th>文件名</th><th>大小</th><th>时间</th><th>操作</th></tr></thead><tbody>';
+                for (const b of list) {
+                    html += `<tr>
+            <td>${b.name}</td>
+            <td>${b.size_hr}</td>
+            <td>${b.mtime}</td>
+            <td>
+              <button class="btn btn-sm btn-success" onclick="restoreBackup('${b.name}')">🔄 恢复</button>
+            </td></tr>`;
+                }
+                html += '</tbody></table>';
+                el.innerHTML = html;
+            } catch (e) { el.innerHTML = `<div class="value red">加载失败: ${e.message}</div>`; }
+        }
+
+        async function createBackup() {
+            try {
+                const r = await api('/backup/create', { method: 'POST' });
+                toast(`备份已创建: ${r.name}`, 'success');
+                await loadBackups();
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        async function restoreBackup(name) {
+            if (!confirm(`确定恢复到 ${name}？\n\n当前配置将自动备份。`)) return;
+            try {
+                await api(`/backup/restore?name=${encodeURIComponent(name)}`, { method: 'POST' });
+                toast('恢复成功，Gateway 已热加载', 'success');
+            } catch (e) { toast(e.message, 'error'); }
+        }
+
+        // ==================== 初始化 ====================
+        showPage('dashboard');
+    </script>
+</body>
+</html>
